@@ -17,7 +17,7 @@ namespace Moneybox.App.Domain
         public decimal Withdrawn { get; set; }
 
         public decimal PaidIn { get; set; }
-        
+
         public bool CanWithdraw(decimal amount)
         {
             return Balance - amount >= 0m;
@@ -37,7 +37,7 @@ namespace Moneybox.App.Domain
         {
             return PayInLimit - (PaidIn + amount) < PayInLimitThreshold;
         }
-        
+
         public void Withdraw(decimal amount)
         {
             if (!CanWithdraw(amount))

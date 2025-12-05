@@ -1,6 +1,6 @@
-﻿using Moneybox.App.DataAccess;
+﻿using System;
+using Moneybox.App.DataAccess;
 using Moneybox.App.Domain.Services;
-using System;
 
 namespace Moneybox.App.Features
 {
@@ -24,7 +24,7 @@ namespace Moneybox.App.Features
 
             if (from.WillBalanceBeLowAfter(amount))
                 _notificationService.NotifyFundsLow(from.User.Email);
-            
+
             from.Withdraw(amount);
 
             _accountRepository.Update(from);

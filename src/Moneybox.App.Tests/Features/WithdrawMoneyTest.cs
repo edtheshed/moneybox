@@ -12,12 +12,6 @@ namespace Moneybox.App.Tests.Features;
 [TestOf(typeof(TransferMoney))]
 public class WithdrawMoneyTest
 {
-    private Mock<IAccountRepository> _accountRepository;
-    private Mock<INotificationService> _notificationService;
-    private WithdrawMoney _withdraw;
-
-    private readonly Guid _accountId = Guid.NewGuid();
-
     [SetUp]
     public void SetUp()
     {
@@ -25,6 +19,12 @@ public class WithdrawMoneyTest
         _notificationService = new Mock<INotificationService>();
         _withdraw = new WithdrawMoney(_accountRepository.Object, _notificationService.Object);
     }
+
+    private Mock<IAccountRepository> _accountRepository;
+    private Mock<INotificationService> _notificationService;
+    private WithdrawMoney _withdraw;
+
+    private readonly Guid _accountId = Guid.NewGuid();
 
     [Test]
     public void ShouldWithdrawMoneyFromAccount()
@@ -37,7 +37,7 @@ public class WithdrawMoneyTest
             PaidIn = 0m,
             User = new User { Email = "fromEmail@mail.com" }
         };
-        
+
         _accountRepository.Setup(r => r.GetAccountById(_accountId))
             .Returns(account);
 
@@ -73,7 +73,7 @@ public class WithdrawMoneyTest
                 n.NotifyFundsLow("fromEmail@mail.com"),
             Times.Once);
     }
-    
+
     [Test]
     public void ShouldNotAllowWithdrawIfMoneyTooLow()
     {
@@ -92,7 +92,7 @@ public class WithdrawMoneyTest
             _withdraw.Execute(_accountId, 100m)
         );
         Assert.That(exception.Message, Is.EqualTo("Insufficient funds to make withdrawal"));
-        
+
         _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
         _notificationService.VerifyNoOtherCalls();
     }

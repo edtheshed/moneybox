@@ -12,13 +12,6 @@ namespace Moneybox.App.Tests.Features;
 [TestOf(typeof(TransferMoney))]
 public class TransferMoneyTest
 {
-    private Mock<IAccountRepository> _accountRepository;
-    private Mock<INotificationService> _notificationService;
-    private TransferMoney _transfer;
-
-    private readonly Guid _fromAccountId = Guid.NewGuid();
-    private readonly Guid _toAccountId = Guid.NewGuid();
-
     [SetUp]
     public void SetUp()
     {
@@ -26,6 +19,13 @@ public class TransferMoneyTest
         _notificationService = new Mock<INotificationService>();
         _transfer = new TransferMoney(_accountRepository.Object, _notificationService.Object);
     }
+
+    private Mock<IAccountRepository> _accountRepository;
+    private Mock<INotificationService> _notificationService;
+    private TransferMoney _transfer;
+
+    private readonly Guid _fromAccountId = Guid.NewGuid();
+    private readonly Guid _toAccountId = Guid.NewGuid();
 
     [Test]
     public void ShouldTransferMoneyFromAccountToAccount()
@@ -161,7 +161,7 @@ public class TransferMoneyTest
             _transfer.Execute(_fromAccountId, _toAccountId, 100m)
         );
         Assert.That(exception.Message, Is.EqualTo("Insufficient funds to make transfer"));
-        
+
         _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
         _notificationService.VerifyNoOtherCalls();
     }
@@ -194,7 +194,7 @@ public class TransferMoneyTest
             _transfer.Execute(_fromAccountId, _toAccountId, 200m)
         );
         Assert.That(exception.Message, Is.EqualTo("Account pay in limit reached"));
-        
+
         _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
         _notificationService.VerifyNoOtherCalls();
     }
