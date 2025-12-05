@@ -1,5 +1,6 @@
 using System;
 using Moneybox.App.DataAccess;
+using Moneybox.App.Domain;
 using Moneybox.App.Domain.Services;
 using Moneybox.App.Features;
 using Moq;
@@ -11,56 +12,190 @@ namespace Moneybox.App.Tests.Features;
 [TestOf(typeof(TransferMoney))]
 public class TransferMoneyTest
 {
+    private Mock<IAccountRepository> _accountRepository;
+    private Mock<INotificationService> _notificationService;
+    private TransferMoney _transfer;
+
+    private readonly Guid _fromAccountId = Guid.NewGuid();
+    private readonly Guid _toAccountId = Guid.NewGuid();
+
+    [SetUp]
+    public void SetUp()
+    {
+        _accountRepository = new Mock<IAccountRepository>();
+        _notificationService = new Mock<INotificationService>();
+        _transfer = new TransferMoney(_accountRepository.Object, _notificationService.Object);
+    }
+
     [Test]
     public void ShouldTransferMoneyFromAccountToAccount()
     {
-        Guid fromAccountId = Guid.NewGuid();
-        Guid toAccountId = Guid.NewGuid();
-        var fromAccount = new Account()
+        var fromAccount = new Account
         {
-            Id = fromAccountId,
+            Id = _fromAccountId,
             Balance = 100m,
-            User =  new User()
-            {
-                Email = "fromEmail@mail.com"
-            }
+            Withdrawn = 0m,
+            PaidIn = 0m,
+            User = new User { Email = "fromEmail@mail.com" }
         };
-        var toAccount = new Account()
+
+        var toAccount = new Account
         {
-            Id = toAccountId,
+            Id = _toAccountId,
             Balance = 0m,
-            User =  new User()
-            {
-                Email = "toEmail@mail.com"
-            }
-        };;
-        
-        var accountRepository = new Mock<IAccountRepository>();
-        accountRepository.Setup(repo => repo.GetAccountById(fromAccountId))
+            Withdrawn = 0m,
+            PaidIn = 0m,
+            User = new User { Email = "toEmail@mail.com" }
+        };
+
+        _accountRepository.Setup(r => r.GetAccountById(_fromAccountId))
             .Returns(fromAccount);
-        accountRepository.Setup(repo => repo.GetAccountById(toAccountId))
+        _accountRepository.Setup(r => r.GetAccountById(_toAccountId))
             .Returns(toAccount);
 
-        var notificationService = new Mock<INotificationService>();
-        var transfer = new TransferMoney(accountRepository.Object, notificationService.Object);
+        _transfer.Execute(_fromAccountId, _toAccountId, 100m);
 
-        transfer.Execute(fromAccountId, toAccountId, 100m);
+        _accountRepository.Verify(r => r.GetAccountById(_fromAccountId), Times.Once);
+        _accountRepository.Verify(r => r.GetAccountById(_toAccountId), Times.Once);
 
-        accountRepository.Verify(r => r.GetAccountById(fromAccountId), Times.Once);
-        accountRepository.Verify(r => r.GetAccountById(toAccountId), Times.Once);
-
-        accountRepository.Verify(repo =>
-                repo.Update(It.Is<Account>(a =>
-                    a.Id == fromAccountId &&
-                    a.Balance == 0m
-                )),
+        _accountRepository.Verify(r =>
+                r.Update(It.Is<Account>(a =>
+                    a.Id == _fromAccountId &&
+                    a.Balance == 0m &&
+                    a.Withdrawn == 100m)),
             Times.Once);
 
-        accountRepository.Verify(repo =>
-                repo.Update(It.Is<Account>(a =>
-                    a.Id == toAccountId &&
-                    a.Balance == 100m
-                )),
+        _accountRepository.Verify(r =>
+                r.Update(It.Is<Account>(a =>
+                    a.Id == _toAccountId &&
+                    a.Balance == 100m &&
+                    a.PaidIn == 100m)),
             Times.Once);
+    }
+
+    [Test]
+    public void ShouldNotifyUserIfFundsAreLow()
+    {
+        var fromAccount = new Account
+        {
+            Id = _fromAccountId,
+            Balance = 550m,
+            Withdrawn = 0m,
+            User = new User { Email = "fromEmail@mail.com" }
+        };
+
+        var toAccount = new Account
+        {
+            Id = _toAccountId,
+            Balance = 0m,
+            PaidIn = 0m,
+            User = new User { Email = "toEmail@mail.com" }
+        };
+
+        _accountRepository.Setup(r => r.GetAccountById(_fromAccountId))
+            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(_toAccountId))
+            .Returns(toAccount);
+
+        _transfer.Execute(_fromAccountId, _toAccountId, 100m);
+
+        _notificationService.Verify(n =>
+                n.NotifyFundsLow("fromEmail@mail.com"),
+            Times.Once);
+    }
+
+    [Test]
+    public void ShouldNotifyUserIfPaidInAmountClose()
+    {
+        var fromAccount = new Account
+        {
+            Id = _fromAccountId,
+            Balance = 550m,
+            Withdrawn = 0m,
+            User = new User { Email = "fromEmail@mail.com" }
+        };
+
+        var toAccount = new Account
+        {
+            Id = _toAccountId,
+            Balance = 0m,
+            PaidIn = 3400m,
+            User = new User { Email = "toEmail@mail.com" }
+        };
+
+        _accountRepository.Setup(r => r.GetAccountById(_fromAccountId))
+            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(_toAccountId))
+            .Returns(toAccount);
+
+        _transfer.Execute(_fromAccountId, _toAccountId, 200m);
+
+        _notificationService.Verify(n =>
+                n.NotifyFundsLow("fromEmail@mail.com"),
+            Times.Once);
+    }
+
+    [Test]
+    public void ShouldNotAllowTransferIfMoneyTooLow()
+    {
+        var fromAccount = new Account
+        {
+            Id = _fromAccountId,
+            Balance = 50m,
+            Withdrawn = 0m,
+            User = new User { Email = "fromEmail@mail.com" }
+        };
+
+        var toAccount = new Account
+        {
+            Id = _toAccountId,
+            User = new User { Email = "toEmail@mail.com" }
+        };
+
+        _accountRepository.Setup(r => r.GetAccountById(_fromAccountId))
+            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(_toAccountId))
+            .Returns(toAccount);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            _transfer.Execute(_fromAccountId, _toAccountId, 100m)
+        );
+        Assert.That(exception.Message, Is.EqualTo("Insufficient funds to make transfer"));
+        
+        _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
+        _notificationService.VerifyNoOtherCalls();
+    }
+
+    [Test]
+    public void ShouldNotAllowTransferIfPaidInAmountReached()
+    {
+        var fromAccount = new Account
+        {
+            Id = _fromAccountId,
+            Balance = 1000m,
+            Withdrawn = 0m,
+            User = new User { Email = "fromEmail@mail.com" }
+        };
+
+        var toAccount = new Account
+        {
+            Id = _toAccountId,
+            Balance = 3900m,
+            PaidIn = 3900m,
+            User = new User { Email = "toEmail@mail.com" }
+        };
+
+        _accountRepository.Setup(r => r.GetAccountById(_fromAccountId))
+            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(_toAccountId))
+            .Returns(toAccount);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            _transfer.Execute(_fromAccountId, _toAccountId, 200m)
+        );
+        Assert.That(exception.Message, Is.EqualTo("Account pay in limit reached"));
+        
+        _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
+        _notificationService.VerifyNoOtherCalls();
     }
 }
