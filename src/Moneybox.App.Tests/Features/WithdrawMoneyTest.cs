@@ -23,31 +23,22 @@ public class WithdrawMoneyTest
     private Mock<IAccountRepository> _accountRepository;
     private Mock<INotificationService> _notificationService;
     private WithdrawMoney _withdraw;
-
-    private readonly Guid _accountId = Guid.NewGuid();
-
+    
     [Test]
     public void ShouldWithdrawMoneyFromAccount()
     {
-        var account = new Account
-        {
-            Id = _accountId,
-            Balance = 100m,
-            Withdrawn = 0m,
-            PaidIn = 0m,
-            User = new User { Email = "fromEmail@mail.com" }
-        };
+        var account = CreateAccount(100m);
 
-        _accountRepository.Setup(r => r.GetAccountById(_accountId))
+        _accountRepository.Setup(r => r.GetAccountById(account.Id))
             .Returns(account);
 
-        _withdraw.Execute(_accountId, 100m);
+        _withdraw.Execute(account.Id, 100m);
 
-        _accountRepository.Verify(r => r.GetAccountById(_accountId), Times.Once);
+        _accountRepository.Verify(r => r.GetAccountById(account.Id), Times.Once);
 
         _accountRepository.Verify(r =>
                 r.Update(It.Is<Account>(a =>
-                    a.Id == _accountId &&
+                    a.Id == account.Id &&
                     a.Balance == 0m &&
                     a.Withdrawn == 100m)),
             Times.Once);
@@ -56,44 +47,42 @@ public class WithdrawMoneyTest
     [Test]
     public void ShouldNotifyUserIfFundsAreLow()
     {
-        var fromAccount = new Account
-        {
-            Id = _accountId,
-            Balance = 550m,
-            Withdrawn = 0m,
-            User = new User { Email = "fromEmail@mail.com" }
-        };
+        var account = CreateAccount(550m);
 
-        _accountRepository.Setup(r => r.GetAccountById(_accountId))
-            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(account.Id))
+            .Returns(account);
 
-        _withdraw.Execute(_accountId, 100m);
+        _withdraw.Execute(account.Id, 100m);
 
         _notificationService.Verify(n =>
-                n.NotifyFundsLow("fromEmail@mail.com"),
+                n.NotifyFundsLow("email@mail.com"),
             Times.Once);
     }
 
     [Test]
     public void ShouldNotAllowWithdrawIfMoneyTooLow()
     {
-        var fromAccount = new Account
-        {
-            Id = _accountId,
-            Balance = 50m,
-            Withdrawn = 0m,
-            User = new User { Email = "fromEmail@mail.com" }
-        };
+        var account = CreateAccount(50m);
 
-        _accountRepository.Setup(r => r.GetAccountById(_accountId))
-            .Returns(fromAccount);
+        _accountRepository.Setup(r => r.GetAccountById(account.Id))
+            .Returns(account);
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            _withdraw.Execute(_accountId, 100m)
+            _withdraw.Execute(account.Id, 100m)
         );
         Assert.That(exception.Message, Is.EqualTo("Insufficient funds to make withdrawal"));
 
         _accountRepository.Verify(r => r.Update(It.IsAny<Account>()), Times.Never);
         _notificationService.VerifyNoOtherCalls();
     }
+    
+    private static Account CreateAccount(decimal balance, decimal paidIn = 0m) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            Balance = balance,
+            Withdrawn = 0m,
+            PaidIn = paidIn,
+            User = new User { Email = "email@mail.com" }
+        };
 }
