@@ -24,3 +24,13 @@ As part of this process however, you should look to refactor some of the code in
 Once you have completed test, zip up your solution, excluding any build artifacts to reduce the size, and email it back to our recruitment team.
 
 Good luck!
+
+## Solution
+
+I have refactored the `TransferMoney` feature and implemented the `WithdrawMoney` feature. After the refactor of moving logic into the `Account` domain object, the transfer feature became quite streamlined. This made implementing withdrawals trivial.
+
+The `Account.Withdraw()` and `Account.Deposit()` functions check if the account is in a state in which those calls are valid with the amount provided. The feature also checks this, in order to determine the success/fail of the operation, but by putting this check in the domain object as well, we protect against future calls to this account object, where the new feature may accidentally not check for success.
+
+Ideally, I would want to add new functions to `IAccountRepository`, that can retrieve a list of accounts and save a list of accounts. This would reduce the amount of calls to the database, as well as ensure consistency of the transfer. If the application were to break between the 2 repo update calls, we would end up in a broken state, due to no transaction being present for these 2 calls. But the guidelines prevented modifying the repo interface. 
+
+I chose to add comprehensive unit tests using nUnit and Moq. These allowed me to refactor without changing the functionality of the feature. I also added unit tests for the `Account`. 
